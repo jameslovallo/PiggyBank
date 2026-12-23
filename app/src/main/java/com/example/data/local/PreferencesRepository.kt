@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -26,6 +27,7 @@ private val Context.pastelitoDataStore: DataStore<Preferences> by preferencesDat
 
 data class PastelitoPrefs(
     val selectedCurrencyCode: String = "USD",
+    val enabledCurrencyCodes: Set<String> = setOf("USD"),
     val biometricEnabled: Boolean = false,
     val backupUri: String? = null,
     val backupFileName: String? = null,
@@ -39,6 +41,7 @@ class PreferencesRepository(private val context: Context) {
 
     private object Keys {
         val SELECTED_CURRENCY = stringPreferencesKey("selected_currency_code")
+        val ENABLED_CURRENCIES = stringSetPreferencesKey("enabled_currency_codes")
         val BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
         val BACKUP_URI = stringPreferencesKey("backup_uri")
         val BACKUP_FILE_NAME = stringPreferencesKey("backup_file_name")
@@ -49,8 +52,11 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val prefsFlow: Flow<PastelitoPrefs> = context.pastelitoDataStore.data.map { prefs ->
+        val rawEnabled = prefs[Keys.ENABLED_CURRENCIES] ?: setOf("USD")
+        val selected = prefs[Keys.SELECTED_CURRENCY] ?: "USD"
         PastelitoPrefs(
-            selectedCurrencyCode = prefs[Keys.SELECTED_CURRENCY] ?: "USD",
+            selectedCurrencyCode = selected,
+            enabledCurrencyCodes = rawEnabled + "USD",
             biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: false,
             backupUri = prefs[Keys.BACKUP_URI],
             backupFileName = prefs[Keys.BACKUP_FILE_NAME],
@@ -63,6 +69,24 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setSelectedCurrencyCode(code: String) {
         context.pastelitoDataStore.edit { it[Keys.SELECTED_CURRENCY] = code }
+    }
+
+    suspend fun enableCurrencyCode(code: String) {
+        context.pastelitoDataStore.edit { prefs ->
+            val current = prefs[Keys.ENABLED_CURRENCIES] ?: setOf("USD")
+            prefs[Keys.ENABLED_CURRENCIES] = current + "USD" + code
+        }
+    }
+
+    suspend fun disableCurrencyCode(code: String) {
+        if (code == "USD") return
+        context.pastelitoDataStore.edit { prefs ->
+            val current = prefs[Keys.ENABLED_CURRENCIES] ?: setOf("USD")
+            prefs[Keys.ENABLED_CURRENCIES] = (current - code) + "USD"
+            if (prefs[Keys.SELECTED_CURRENCY] == code) {
+                prefs[Keys.SELECTED_CURRENCY] = "USD"
+            }
+        }
     }
 
     suspend fun setBiometricEnabled(enabled: Boolean) {

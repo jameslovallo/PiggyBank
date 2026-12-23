@@ -324,7 +324,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "$currencyCount currencies • Tap to manage or add custom",
+                                text = "$currencyCount configured • Tap to select or add custom",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

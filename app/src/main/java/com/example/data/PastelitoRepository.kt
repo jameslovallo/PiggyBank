@@ -69,7 +69,16 @@ class PastelitoRepository(
     }
 
     suspend fun setSelectedCurrency(code: String) {
+        prefsRepo.enableCurrencyCode(code)
         prefsRepo.setSelectedCurrencyCode(code)
+    }
+
+    suspend fun enableCurrency(code: String) {
+        prefsRepo.enableCurrencyCode(code)
+    }
+
+    suspend fun disableCurrency(code: String) {
+        prefsRepo.disableCurrencyCode(code)
     }
 
     suspend fun addCustomCurrency(name: String, symbol: String, ratePerUsd: Double): CurrencyEntity {
@@ -85,6 +94,7 @@ class PastelitoRepository(
             sortOrder = maxOrder + 1,
         )
         dao.upsertCurrency(entity)
+        prefsRepo.enableCurrencyCode(entity.code)
         prefsRepo.setSelectedCurrencyCode(entity.code)
         autoSyncIfConfigured()
         return entity
@@ -93,10 +103,7 @@ class PastelitoRepository(
     suspend fun deleteCurrency(currency: CurrencyEntity) {
         if (currency.code == "USD") return
         dao.deleteCurrency(currency)
-        val prefs = prefsRepo.prefsFlow.first()
-        if (prefs.selectedCurrencyCode == currency.code) {
-            prefsRepo.setSelectedCurrencyCode("USD")
-        }
+        prefsRepo.disableCurrencyCode(currency.code)
         autoSyncIfConfigured()
     }
 

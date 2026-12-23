@@ -57,8 +57,12 @@ class PastelitoViewModel(application: Application) : AndroidViewModel(applicatio
     ) { currencies, spendOptions, transactions, prefs, local ->
         val fallbackUsd = CurrencyEntity("USD", "US Dollar", "$", 1.0, false, 0)
         val effectiveCurrencies = currencies.ifEmpty { listOf(fallbackUsd) }
-        val selectedCurrency = effectiveCurrencies.find { it.code == prefs.selectedCurrencyCode }
-            ?: effectiveCurrencies.first()
+        val enabledCodes = prefs.enabledCurrencyCodes
+        val enabledList = effectiveCurrencies.filter { it.code in enabledCodes || it.isCustom }
+            .ifEmpty { listOf(effectiveCurrencies.first()) }
+        val selectedCurrency = enabledList.find { it.code == prefs.selectedCurrencyCode }
+            ?: effectiveCurrencies.find { it.code == prefs.selectedCurrencyCode }
+            ?: enabledList.first()
 
         val balanceUsd = transactions.sumOf { tx ->
             if (tx.type == TransactionType.SEND) tx.amountUsd else -tx.amountUsd
@@ -69,6 +73,7 @@ class PastelitoViewModel(application: Application) : AndroidViewModel(applicatio
             isInitialized = local.isInitialized,
             selectedTab = local.selectedTab,
             currencies = effectiveCurrencies,
+            enabledCurrencies = enabledList,
             selectedCurrency = selectedCurrency,
             spendOptions = spendOptions,
             allTransactions = transactions,
@@ -111,12 +116,17 @@ class PastelitoViewModel(application: Application) : AndroidViewModel(applicatio
         _localState.update { it.copy(statusMessage = null, lastAddedTransactionId = null) }
     }
 
-    fun cycleCurrency() {
+    fun onHeaderCurrencyTap() {
         val state = uiState.value
-        val list = state.currencies
-        if (list.size <= 1) return
-        val currentIdx = list.indexOfFirst { it.code == state.selectedCurrency.code }.coerceAtLeast(0)
-        val next = list[(currentIdx + 1) % list.size]
+        val configured = state.enabledCurrencies
+        // Only cycle through currencies the user has manually selected or configured.
+        // If only one currency is configured, open the picker so the user chooses first.
+        if (configured.size <= 1) {
+            openSheet(ActiveSheet.CurrencyPicker)
+            return
+        }
+        val currentIdx = configured.indexOfFirst { it.code == state.selectedCurrency.code }.coerceAtLeast(0)
+        val next = configured[(currentIdx + 1) % configured.size]
         viewModelScope.launch {
             repository.setSelectedCurrency(next.code)
         }
@@ -125,6 +135,18 @@ class PastelitoViewModel(application: Application) : AndroidViewModel(applicatio
     fun selectCurrency(code: String) {
         viewModelScope.launch {
             repository.setSelectedCurrency(code)
+        }
+    }
+
+    fun enableAndSelectCurrency(code: String) {
+        viewModelScope.launch {
+            repository.setSelectedCurrency(code)
+        }
+    }
+
+    fun removeCurrencyFromQuickSwitch(code: String) {
+        viewModelScope.launch {
+            repository.disableCurrency(code)
         }
     }
 

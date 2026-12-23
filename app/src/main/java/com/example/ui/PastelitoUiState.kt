@@ -33,6 +33,7 @@ data class PastelitoUiState(
     val isInitialized: Boolean = false,
     val selectedTab: PastelitoTab = PastelitoTab.SPEND,
     val currencies: List<CurrencyEntity> = emptyList(),
+    val enabledCurrencies: List<CurrencyEntity> = emptyList(),
     val selectedCurrency: CurrencyEntity = CurrencyEntity("USD", "US Dollar", "$", 1.0, false, 0),
     val spendOptions: List<SpendOptionEntity> = emptyList(),
     val allTransactions: List<TransactionEntity> = emptyList(),

@@ -56,15 +56,19 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CurrencyPickerSheet(
-    currencies: List<CurrencyEntity>,
+    allCurrencies: List<CurrencyEntity>,
+    enabledCurrencies: List<CurrencyEntity>,
     selectedCurrency: CurrencyEntity,
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
+    onRemoveFromEnabled: (String) -> Unit,
     onAddCurrencyClick: () -> Unit,
     onRefreshRates: () -> Unit,
     onDeleteCurrency: (CurrencyEntity) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val enabledCodes = enabledCurrencies.map { it.code }.toSet()
+    val availableCurrencies = allCurrencies.filter { it.code !in enabledCodes }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -99,7 +103,16 @@ fun CurrencyPickerSheet(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Text(
+                text = if (enabledCurrencies.size <= 1) {
+                    "Select or add a currency below before quick-switching."
+                } else {
+                    "Tap the header flag to switch between your configured currencies."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+            )
 
             Button(
                 onClick = onAddCurrencyClick,
@@ -122,77 +135,42 @@ fun CurrencyPickerSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp),
+                    .heightIn(max = 380.dp),
             ) {
-                items(currencies, key = { it.code }) { currency ->
-                    val isSelected = currency.code == selectedCurrency.code
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .clickable {
-                                onSelect(currency.code)
-                                onDismiss()
-                            }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
-                            ) {
-                                val flag = CurrencyFormatter.flagForCurrency(currency)
-                                Text(
-                                    text = if (flag != null) "$flag ${currency.symbol}" else currency.symbol,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = currency.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = if (currency.code == "USD") {
-                                        "Base currency"
-                                    } else {
-                                        "$1 = ${currency.symbol}${CurrencyFormatter.formatRate(currency.ratePerUsd)}" +
-                                            if (currency.isCustom) " • Custom" else ""
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                item {
+                    Text(
+                        text = "Your currencies",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(vertical = 6.dp),
+                    )
+                }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                items(enabledCurrencies, key = { "enabled_${it.code}" }) { currency ->
+                    val isSelected = currency.code == selectedCurrency.code
+                    CurrencyRow(
+                        currency = currency,
+                        isSelected = isSelected,
+                        onClick = {
+                            onSelect(currency.code)
+                            onDismiss()
+                        },
+                        trailingContent = {
                             if (currency.isCustom) {
-                                IconButton(
-                                    onClick = { onDeleteCurrency(currency) },
-                                ) {
+                                IconButton(onClick = { onDeleteCurrency(currency) }) {
                                     Icon(
                                         imageVector = Icons.Outlined.DeleteOutline,
                                         contentDescription = stringResource(R.string.cd_delete),
                                         tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            } else if (currency.code != "USD") {
+                                IconButton(onClick = { onRemoveFromEnabled(currency.code) }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = "Remove ${currency.name}",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
@@ -205,11 +183,111 @@ fun CurrencyPickerSheet(
                                     modifier = Modifier.padding(end = 8.dp),
                                 )
                             }
-                        }
-                    }
+                        },
+                    )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
+
+                if (availableCurrencies.isNotEmpty()) {
+                    item {
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = "Available to add",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 6.dp),
+                        )
+                    }
+
+                    items(availableCurrencies, key = { "avail_${it.code}" }) { currency ->
+                        CurrencyRow(
+                            currency = currency,
+                            isSelected = false,
+                            onClick = {
+                                onSelect(currency.code)
+                                onDismiss()
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = "Add ${currency.name}",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(end = 8.dp),
+                                )
+                            },
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun CurrencyRow(
+    currency: CurrencyEntity,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    trailingContent: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+            ) {
+                val flag = CurrencyFormatter.flagForCurrency(currency)
+                Text(
+                    text = if (flag != null) "$flag ${currency.symbol}" else currency.symbol,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+            Column {
+                Text(
+                    text = currency.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = if (currency.code == "USD") {
+                        "Base currency"
+                    } else {
+                        "$1 = ${currency.symbol}${CurrencyFormatter.formatRate(currency.ratePerUsd)}" +
+                            if (currency.isCustom) " • Custom" else ""
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            trailingContent()
         }
     }
 }

@@ -372,7 +372,7 @@ private fun PastelitoApp(
                         currency = state.selectedCurrency,
                         ratesStatus = state.ratesStatus,
                         onHistoryClick = { viewModel.openSheet(ActiveSheet.History) },
-                        onCurrencyTap = { viewModel.cycleCurrency() },
+                        onCurrencyTap = { viewModel.onHeaderCurrencyTap() },
                         onCurrencyLongPress = { viewModel.openSheet(ActiveSheet.CurrencyPicker) },
                     )
 
@@ -403,7 +403,7 @@ private fun PastelitoApp(
                             PastelitoTab.SETTINGS -> SettingsScreen(
                                 prefs = state.prefs,
                                 selectedCurrency = state.selectedCurrency,
-                                currencyCount = state.currencies.size,
+                                currencyCount = state.enabledCurrencies.size,
                                 ratesStatus = state.ratesStatus,
                                 biometricAvailable = biometricAvailable,
                                 isSyncingBackup = state.isSyncingBackup,
@@ -455,10 +455,12 @@ private fun PastelitoApp(
                 },
             )
             ActiveSheet.CurrencyPicker -> CurrencyPickerSheet(
-                currencies = state.currencies,
+                allCurrencies = state.currencies,
+                enabledCurrencies = state.enabledCurrencies,
                 selectedCurrency = state.selectedCurrency,
                 onDismiss = { viewModel.closeSheet() },
                 onSelect = { viewModel.selectCurrency(it) },
+                onRemoveFromEnabled = { viewModel.removeCurrencyFromQuickSwitch(it) },
                 onAddCurrencyClick = { viewModel.openSheet(ActiveSheet.AddCustomCurrency) },
                 onRefreshRates = { viewModel.refreshRates() },
                 onDeleteCurrency = { viewModel.deleteCurrency(it) },
