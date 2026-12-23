@@ -28,18 +28,12 @@ class PastelitoRepository(
     val prefsFlow: Flow<PastelitoPrefs> = prefsRepo.prefsFlow
 
     suspend fun ensureSeeded() {
+        // Always ensure the full world currency catalog exists (IGNORE skips existing rows,
+        // preserving fetched market rates and user custom currencies).
+        dao.insertCurrenciesIgnore(WorldCurrencies.allEntities)
+
         val prefs = prefsRepo.prefsFlow.first()
         if (!prefs.hasSeededDefaults) {
-            val defaultCurrencies = listOf(
-                CurrencyEntity("USD", "US Dollar", "$", 1.0, isCustom = false, sortOrder = 0),
-                CurrencyEntity("EUR", "Euro", "€", 0.92, isCustom = false, sortOrder = 1),
-                CurrencyEntity("GBP", "British Pound", "£", 0.79, isCustom = false, sortOrder = 2),
-                CurrencyEntity("JPY", "Japanese Yen", "¥", 150.0, isCustom = false, sortOrder = 3),
-                CurrencyEntity("MXN", "Mexican Peso", "MX$", 17.5, isCustom = false, sortOrder = 4),
-                CurrencyEntity("CAD", "Canadian Dollar", "CA$", 1.36, isCustom = false, sortOrder = 5),
-            )
-            dao.insertCurrenciesIgnore(defaultCurrencies)
-
             if (dao.getSpendOptionsSnapshot().isEmpty()) {
                 dao.insertSpendOption(SpendOptionEntity(name = "Transit", amountUsd = 2.75))
                 dao.insertSpendOption(SpendOptionEntity(name = "Coffee", amountUsd = 4.50))
@@ -54,7 +48,11 @@ class PastelitoRepository(
         val result = rateService.fetchUsdRates()
         result.onSuccess { rates ->
             val currentCurrencies = dao.getCurrenciesSnapshot()
+            val existingCodes = currentCurrencies.map { it.code.uppercase() }.toMutableSet()
+            var nextSortOrder = (currentCurrencies.maxOfOrNull { it.sortOrder } ?: 0) + 1
             var updatedCount = 0
+
+            // Update existing non-custom currencies
             currentCurrencies.filter { !it.isCustom && it.code != "USD" }.forEach { currency ->
                 val newRate = rates[currency.code.uppercase()]
                 if (newRate != null && newRate > 0.0) {
@@ -62,6 +60,21 @@ class PastelitoRepository(
                     updatedCount++
                 }
             }
+
+            // Insert any additional currencies reported by the exchange-rate API
+            val newEntities = mutableListOf<CurrencyEntity>()
+            rates.forEach { (code, rate) ->
+                val upper = code.uppercase()
+                if (upper !in existingCodes && rate.isFinite() && rate > 0.0 && upper.length == 3) {
+                    newEntities += WorldCurrencies.buildFallbackEntity(upper, rate, nextSortOrder++)
+                    existingCodes += upper
+                }
+            }
+            if (newEntities.isNotEmpty()) {
+                dao.insertCurrenciesIgnore(newEntities)
+                updatedCount += newEntities.size
+            }
+
             prefsRepo.setLastRatesFetchMillis(System.currentTimeMillis())
             return Result.success(updatedCount)
         }
