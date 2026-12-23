@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CurrencyFormatter
@@ -38,6 +39,17 @@ class PastelitoViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _localState = MutableStateFlow(LocalUiControls())
 
+    // Session lock state lives in ViewModel so window resizes/rotations never trigger re-lock.
+    private val _isUnlocked = MutableStateFlow(true)
+    val isUnlocked: StateFlow<Boolean> = _isUnlocked
+
+    private val _lockError = MutableStateFlow<String?>(null)
+    val lockError: StateFlow<String?> = _lockError
+
+    private var initialLockEvaluated = false
+    private var lastBackgroundedAtElapsedMs: Long? = null
+    private var suppressRelock = false
+
     private data class LocalUiControls(
         val isInitialized: Boolean = false,
         val selectedTab: PastelitoTab = PastelitoTab.SPEND,
@@ -47,6 +59,67 @@ class PastelitoViewModel(application: Application) : AndroidViewModel(applicatio
         val statusMessage: String? = null,
         val lastAddedTransactionId: Long? = null,
     )
+
+    fun evaluateInitialLock(biometricEnabled: Boolean, biometricAvailable: Boolean): Boolean {
+        if (initialLockEvaluated) return false
+        initialLockEvaluated = true
+        return if (biometricEnabled && biometricAvailable) {
+            _isUnlocked.value = false
+            _lockError.value = null
+            true
+        } else {
+            _isUnlocked.value = true
+            false
+        }
+    }
+
+    fun setSuppressRelock(suppress: Boolean) {
+        suppressRelock = suppress
+    }
+
+    fun markUnlocked() {
+        suppressRelock = false
+        lastBackgroundedAtElapsedMs = null
+        _isUnlocked.value = true
+        _lockError.value = null
+    }
+
+    fun markLockError(message: String) {
+        suppressRelock = false
+        _lockError.value = message
+    }
+
+    fun clearLockError() {
+        _lockError.value = null
+    }
+
+    fun onAppStopped(isChangingConfigurations: Boolean, biometricEnabled: Boolean, biometricAvailable: Boolean) {
+        if (isChangingConfigurations || suppressRelock || !biometricEnabled || !biometricAvailable) return
+        if (_isUnlocked.value) {
+            lastBackgroundedAtElapsedMs = SystemClock.elapsedRealtime()
+        }
+    }
+
+    fun onAppStarted(biometricEnabled: Boolean, biometricAvailable: Boolean): Boolean {
+        if (!biometricEnabled || !biometricAvailable || suppressRelock) {
+            lastBackgroundedAtElapsedMs = null
+            return false
+        }
+        val bgAt = lastBackgroundedAtElapsedMs ?: return false
+        lastBackgroundedAtElapsedMs = null
+        val elapsedMs = SystemClock.elapsedRealtime() - bgAt
+        if (elapsedMs >= LOCK_GRACE_PERIOD_MS && _isUnlocked.value) {
+            _isUnlocked.value = false
+            _lockError.value = null
+            return true
+        }
+        return false
+    }
+
+    companion object {
+        // Permissive 5-minute grace period so quick app switches stay unlocked.
+        private const val LOCK_GRACE_PERIOD_MS = 5 * 60 * 1000L
+    }
 
     val uiState: StateFlow<PastelitoUiState> = combine(
         repository.currenciesFlow,

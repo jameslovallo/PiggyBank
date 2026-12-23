@@ -35,6 +35,21 @@ object CurrencyFormatter {
         return "$signPrefix$symbol$numberStr"
     }
 
+    fun formatWholeNumber(value: Double, includeSign: Boolean = false): String {
+        val rounded = kotlin.math.round(value)
+        val isNegative = rounded < -0.5
+        val absVal = abs(rounded)
+        val symbols = DecimalFormatSymbols(Locale.US)
+        val formatter = DecimalFormat("#,##0", symbols)
+        val numberStr = formatter.format(absVal)
+        val signPrefix = when {
+            isNegative -> "-"
+            includeSign && absVal > 0.5 -> "+"
+            else -> ""
+        }
+        return "$signPrefix$numberStr"
+    }
+
     fun formatEditableAmount(amountUsd: Double, currency: CurrencyEntity): String {
         val converted = convertFromUsd(amountUsd, currency)
         val symbols = DecimalFormatSymbols(Locale.US)

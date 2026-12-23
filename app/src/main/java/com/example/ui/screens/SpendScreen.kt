@@ -153,7 +153,9 @@ fun SpendScreen(
                         )
 
                         Text(
-                            text = CurrencyFormatter.formatAmount(option.amountUsd, currency),
+                            text = CurrencyFormatter.formatWholeNumber(
+                                CurrencyFormatter.convertFromUsd(option.amountUsd, currency),
+                            ),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = "tnum",

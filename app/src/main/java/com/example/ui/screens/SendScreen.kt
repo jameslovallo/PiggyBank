@@ -173,9 +173,8 @@ fun SendScreen(
                         }
 
                         Text(
-                            text = CurrencyFormatter.formatAmount(
-                                amountUsd = tx.amountUsd,
-                                currency = currency,
+                            text = CurrencyFormatter.formatWholeNumber(
+                                value = CurrencyFormatter.convertFromUsd(tx.amountUsd, currency),
                                 includeSign = true,
                             ),
                             style = MaterialTheme.typography.titleMedium.copy(

@@ -112,10 +112,8 @@ private fun PastelitoApp(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val biometricAvailable = remember { BiometricAuthHelper.canAuthenticate(context) }
-    var isUnlocked by remember { mutableStateOf(true) }
-    var initialLockChecked by remember { mutableStateOf(false) }
-    var lockError by remember { mutableStateOf<String?>(null) }
-    var suppressRelock by remember { mutableStateOf(false) }
+    val isUnlocked by viewModel.isUnlocked.collectAsStateWithLifecycle()
+    val lockError by viewModel.lockError.collectAsStateWithLifecycle()
 
     var pendingBackupUri by remember { mutableStateOf<Uri?>(null) }
     var pendingBackupAction by remember { mutableStateOf<PendingBackupAction?>(null) }
@@ -126,47 +124,50 @@ private fun PastelitoApp(
     val enableSubtitle = stringResource(R.string.biometric_enable_subtitle)
 
     val triggerUnlockPrompt: () -> Unit = {
-        lockError = null
-        suppressRelock = true
+        viewModel.clearLockError()
+        viewModel.setSuppressRelock(true)
         BiometricAuthHelper.authenticate(
             activity = activity,
             title = unlockTitle,
             subtitle = unlockSubtitle,
-            onSuccess = {
-                suppressRelock = false
-                isUnlocked = true
-                lockError = null
-            },
-            onError = { err ->
-                suppressRelock = false
-                lockError = err
-            },
+            onSuccess = { viewModel.markUnlocked() },
+            onError = { err -> viewModel.markLockError(err) },
         )
     }
 
-    // Check initial lock state once DataStore has loaded
+    // Check initial lock state once per ViewModel session (survives window resizes and rotations)
     LaunchedEffect(state.isInitialized, state.prefs.biometricEnabled) {
-        if (state.isInitialized && !initialLockChecked) {
-            initialLockChecked = true
-            if (state.prefs.biometricEnabled && biometricAvailable) {
-                isUnlocked = false
+        if (state.isInitialized) {
+            val shouldPrompt = viewModel.evaluateInitialLock(
+                biometricEnabled = state.prefs.biometricEnabled,
+                biometricAvailable = biometricAvailable,
+            )
+            if (shouldPrompt) {
                 triggerUnlockPrompt()
-            } else {
-                isUnlocked = true
             }
         }
     }
 
-    // Re-lock app when sent to background if biometric login is enabled
+    // Only re-lock after a permissive grace period away from the app, never on window resizes.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, state.prefs.biometricEnabled, biometricAvailable) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP &&
-                state.prefs.biometricEnabled &&
-                biometricAvailable &&
-                !suppressRelock
-            ) {
-                isUnlocked = false
+            when (event) {
+                Lifecycle.Event.ON_STOP -> viewModel.onAppStopped(
+                    isChangingConfigurations = activity.isChangingConfigurations,
+                    biometricEnabled = state.prefs.biometricEnabled,
+                    biometricAvailable = biometricAvailable,
+                )
+                Lifecycle.Event.ON_START -> {
+                    val shouldRelock = viewModel.onAppStarted(
+                        biometricEnabled = state.prefs.biometricEnabled,
+                        biometricAvailable = biometricAvailable,
+                    )
+                    if (shouldRelock) {
+                        triggerUnlockPrompt()
+                    }
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -194,7 +195,7 @@ private fun PastelitoApp(
     val createBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
-        suppressRelock = false
+        viewModel.setSuppressRelock(false)
         if (uri != null) {
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
@@ -210,7 +211,7 @@ private fun PastelitoApp(
     val openBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        suppressRelock = false
+        viewModel.setSuppressRelock(false)
         if (uri != null) {
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
@@ -408,27 +409,27 @@ private fun PastelitoApp(
                                 biometricAvailable = biometricAvailable,
                                 isSyncingBackup = state.isSyncingBackup,
                                 onChooseNewBackupFile = {
-                                    suppressRelock = true
+                                    viewModel.setSuppressRelock(true)
                                     createBackupLauncher.launch("pastelito_backup.enc")
                                 },
                                 onOpenExistingBackupFile = {
-                                    suppressRelock = true
+                                    viewModel.setSuppressRelock(true)
                                     openBackupLauncher.launch(arrayOf("*/*"))
                                 },
                                 onSyncNow = { viewModel.syncBackupNow() },
                                 onDisconnectBackup = { viewModel.disconnectBackupFile() },
                                 onToggleBiometric = { enable ->
                                     if (enable) {
-                                        suppressRelock = true
+                                        viewModel.setSuppressRelock(true)
                                         BiometricAuthHelper.authenticate(
                                             activity = activity,
                                             title = enableTitle,
                                             subtitle = enableSubtitle,
                                             onSuccess = {
-                                                suppressRelock = false
+                                                viewModel.markUnlocked()
                                                 viewModel.setBiometricEnabled(true)
                                             },
-                                            onError = { suppressRelock = false },
+                                            onError = { viewModel.setSuppressRelock(false) },
                                         )
                                     } else {
                                         viewModel.setBiometricEnabled(false)

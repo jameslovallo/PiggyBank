@@ -82,50 +82,22 @@ fun PastelitoHeader(
                 )
             }
 
-            // Center: Animated staggered balance
+            // Center: Animated staggered balance (no currency label or trailing cents)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    StaggeredBalanceText(
-                        balanceUsd = balanceUsd,
-                        currency = currency,
-                        color = if (balanceUsd < -0.004) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                    )
-                    if (ratesStatus == RatesStatus.LOADING) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(top = 2.dp),
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(10.dp),
-                                strokeWidth = 1.5.dp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = "Updating rates…",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else if (currency.code != "USD") {
-                        Text(
-                            text = currency.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                StaggeredBalanceText(
+                    balanceUsd = balanceUsd,
+                    currency = currency,
+                    color = if (balanceUsd < -0.004) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
             }
 
             // Right: Circular transparent currency flag button (tap to cycle, hold to add/manage)
