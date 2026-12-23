@@ -1,0 +1,6 @@
+{
+  "name": "Pastelito",
+  "description": "A multi-currency piggy bank app with automatic exchange rates, animated balance, custom spend menus, encrypted CSV backup, and biometric lock.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

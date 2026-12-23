@@ -1,0 +1,344 @@
+package com.example.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.CurrencyFormatter
+import com.example.data.PastelitoRepository
+import com.example.data.backup.EncryptedCsvBackupManager
+import com.example.data.local.CurrencyEntity
+import com.example.data.local.PastelitoDatabase
+import com.example.data.local.PastelitoPrefs
+import com.example.data.local.PreferencesRepository
+import com.example.data.local.SpendOptionEntity
+import com.example.data.local.TransactionEntity
+import com.example.data.local.TransactionType
+import com.example.data.remote.ExchangeRateService
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class PastelitoViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val database = PastelitoDatabase.getInstance(application)
+    private val prefsRepo = PreferencesRepository(application)
+    private val rateService = ExchangeRateService()
+    private val backupManager = EncryptedCsvBackupManager(application)
+    private val repository = PastelitoRepository(
+        dao = database.pastelitoDao(),
+        prefsRepo = prefsRepo,
+        rateService = rateService,
+        backupManager = backupManager,
+    )
+
+    private val _localState = MutableStateFlow(LocalUiControls())
+
+    private data class LocalUiControls(
+        val isInitialized: Boolean = false,
+        val selectedTab: PastelitoTab = PastelitoTab.SPEND,
+        val activeSheet: ActiveSheet = ActiveSheet.None,
+        val ratesStatus: RatesStatus = RatesStatus.IDLE,
+        val isSyncingBackup: Boolean = false,
+        val statusMessage: String? = null,
+        val lastAddedTransactionId: Long? = null,
+    )
+
+    val uiState: StateFlow<PastelitoUiState> = combine(
+        repository.currenciesFlow,
+        repository.spendOptionsFlow,
+        repository.allTransactionsFlow,
+        repository.prefsFlow,
+        _localState,
+    ) { currencies, spendOptions, transactions, prefs, local ->
+        val fallbackUsd = CurrencyEntity("USD", "US Dollar", "$", 1.0, false, 0)
+        val effectiveCurrencies = currencies.ifEmpty { listOf(fallbackUsd) }
+        val selectedCurrency = effectiveCurrencies.find { it.code == prefs.selectedCurrencyCode }
+            ?: effectiveCurrencies.first()
+
+        val balanceUsd = transactions.sumOf { tx ->
+            if (tx.type == TransactionType.SEND) tx.amountUsd else -tx.amountUsd
+        }
+        val sends = transactions.filter { it.type == TransactionType.SEND }
+
+        PastelitoUiState(
+            isInitialized = local.isInitialized,
+            selectedTab = local.selectedTab,
+            currencies = effectiveCurrencies,
+            selectedCurrency = selectedCurrency,
+            spendOptions = spendOptions,
+            allTransactions = transactions,
+            sendTransactions = sends,
+            totalBalanceUsd = balanceUsd,
+            prefs = prefs,
+            activeSheet = local.activeSheet,
+            ratesStatus = local.ratesStatus,
+            isSyncingBackup = local.isSyncingBackup,
+            statusMessage = local.statusMessage,
+            lastAddedTransactionId = local.lastAddedTransactionId,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = PastelitoUiState(),
+    )
+
+    init {
+        viewModelScope.launch {
+            repository.ensureSeeded()
+            _localState.update { it.copy(isInitialized = true) }
+            refreshRates()
+        }
+    }
+
+    fun selectTab(tab: PastelitoTab) {
+        _localState.update { it.copy(selectedTab = tab) }
+    }
+
+    fun openSheet(sheet: ActiveSheet) {
+        _localState.update { it.copy(activeSheet = sheet) }
+    }
+
+    fun closeSheet() {
+        _localState.update { it.copy(activeSheet = ActiveSheet.None) }
+    }
+
+    fun clearStatusMessage() {
+        _localState.update { it.copy(statusMessage = null, lastAddedTransactionId = null) }
+    }
+
+    fun cycleCurrency() {
+        val state = uiState.value
+        val list = state.currencies
+        if (list.size <= 1) return
+        val currentIdx = list.indexOfFirst { it.code == state.selectedCurrency.code }.coerceAtLeast(0)
+        val next = list[(currentIdx + 1) % list.size]
+        viewModelScope.launch {
+            repository.setSelectedCurrency(next.code)
+        }
+    }
+
+    fun selectCurrency(code: String) {
+        viewModelScope.launch {
+            repository.setSelectedCurrency(code)
+        }
+    }
+
+    fun refreshRates() {
+        viewModelScope.launch {
+            _localState.update { it.copy(ratesStatus = RatesStatus.LOADING) }
+            val result = repository.refreshExchangeRates()
+            _localState.update {
+                it.copy(
+                    ratesStatus = if (result.isSuccess) RatesStatus.UPDATED else RatesStatus.OFFLINE,
+                )
+            }
+        }
+    }
+
+    fun addCustomCurrency(name: String, symbol: String, ratePerUsd: Double) {
+        if (symbol.isBlank() || !ratePerUsd.isFinite() || ratePerUsd <= 0.0) return
+        viewModelScope.launch {
+            repository.addCustomCurrency(name, symbol, ratePerUsd)
+            closeSheet()
+            _localState.update { it.copy(statusMessage = "Added $symbol") }
+        }
+    }
+
+    fun deleteCurrency(currency: CurrencyEntity) {
+        viewModelScope.launch {
+            repository.deleteCurrency(currency)
+        }
+    }
+
+    fun tapSpendOption(option: SpendOptionEntity) {
+        val currency = uiState.value.selectedCurrency
+        viewModelScope.launch {
+            val id = repository.recordSpend(
+                name = option.name,
+                amountUsd = option.amountUsd,
+                isCustomSpend = false,
+                currency = currency,
+            )
+            val formatted = CurrencyFormatter.formatAmount(option.amountUsd, currency)
+            _localState.update {
+                it.copy(
+                    statusMessage = "Spent $formatted on ${option.name}",
+                    lastAddedTransactionId = id,
+                )
+            }
+        }
+    }
+
+    fun addSpend(name: String, amountInSelectedCurrency: Double, saveToMenu: Boolean) {
+        val currency = uiState.value.selectedCurrency
+        val amountUsd = CurrencyFormatter.convertToUsd(amountInSelectedCurrency, currency)
+        if (!amountUsd.isFinite() || amountUsd <= 0.0) return
+        val safeName = name.trim().ifEmpty { "Item" }
+        viewModelScope.launch {
+            if (saveToMenu) {
+                repository.addSpendOption(safeName, amountUsd)
+                closeSheet()
+                _localState.update { it.copy(statusMessage = "Added $safeName to menu") }
+            } else {
+                val id = repository.recordSpend(
+                    name = safeName,
+                    amountUsd = amountUsd,
+                    isCustomSpend = true,
+                    currency = currency,
+                )
+                closeSheet()
+                val formatted = CurrencyFormatter.formatAmount(amountUsd, currency)
+                _localState.update {
+                    it.copy(
+                        statusMessage = "Spent $formatted on $safeName",
+                        lastAddedTransactionId = id,
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateSpendOption(option: SpendOptionEntity, newName: String, newAmountInSelectedCurrency: Double) {
+        val currency = uiState.value.selectedCurrency
+        val amountUsd = CurrencyFormatter.convertToUsd(newAmountInSelectedCurrency, currency)
+        if (!amountUsd.isFinite() || amountUsd <= 0.0) return
+        viewModelScope.launch {
+            repository.updateSpendOption(
+                option.copy(
+                    name = newName.trim().ifEmpty { option.name },
+                    amountUsd = amountUsd,
+                ),
+            )
+            closeSheet()
+        }
+    }
+
+    fun deleteSpendOption(option: SpendOptionEntity) {
+        viewModelScope.launch {
+            repository.deleteSpendOption(option)
+            if (uiState.value.activeSheet is ActiveSheet.EditSpendOption) {
+                closeSheet()
+            }
+            _localState.update { it.copy(statusMessage = "Deleted ${option.name}") }
+        }
+    }
+
+    fun addSend(name: String, amountInSelectedCurrency: Double) {
+        val currency = uiState.value.selectedCurrency
+        val amountUsd = CurrencyFormatter.convertToUsd(amountInSelectedCurrency, currency)
+        if (!amountUsd.isFinite() || amountUsd <= 0.0) return
+        val safeName = name.trim().ifEmpty { "Deposit" }
+        viewModelScope.launch {
+            val id = repository.recordSend(safeName, amountUsd, currency)
+            closeSheet()
+            val formatted = CurrencyFormatter.formatAmount(amountUsd, currency)
+            _localState.update {
+                it.copy(
+                    statusMessage = "Added $formatted",
+                    lastAddedTransactionId = id,
+                )
+            }
+        }
+    }
+
+    fun updateTransaction(tx: TransactionEntity, newName: String, newAmountInSelectedCurrency: Double) {
+        val currency = uiState.value.selectedCurrency
+        val amountUsd = CurrencyFormatter.convertToUsd(newAmountInSelectedCurrency, currency)
+        if (!amountUsd.isFinite() || amountUsd <= 0.0) return
+        viewModelScope.launch {
+            repository.updateTransaction(
+                tx.copy(
+                    name = newName.trim().ifEmpty { tx.name },
+                    amountUsd = amountUsd,
+                    originalCurrencySymbol = currency.symbol,
+                    originalAmount = newAmountInSelectedCurrency,
+                ),
+            )
+            closeSheet()
+        }
+    }
+
+    fun deleteTransaction(tx: TransactionEntity) {
+        viewModelScope.launch {
+            repository.deleteTransaction(tx)
+            if (uiState.value.activeSheet is ActiveSheet.EditTransaction) {
+                closeSheet()
+            }
+            _localState.update { it.copy(statusMessage = "Removed ${tx.name}") }
+        }
+    }
+
+    fun undoLastTransaction() {
+        val id = uiState.value.lastAddedTransactionId ?: return
+        viewModelScope.launch {
+            repository.deleteTransactionById(id)
+            _localState.update { it.copy(statusMessage = "Undone", lastAddedTransactionId = null) }
+        }
+    }
+
+    fun setBiometricEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setBiometricEnabled(enabled)
+        }
+    }
+
+    fun setupNewBackupFile(uri: Uri, passphrase: String) {
+        viewModelScope.launch {
+            _localState.update { it.copy(isSyncingBackup = true) }
+            val result = repository.configureAndSyncNewBackupFile(uri, passphrase)
+            _localState.update {
+                it.copy(
+                    isSyncingBackup = false,
+                    statusMessage = result.fold(
+                        onSuccess = { name -> "Encrypted backup saved to $name" },
+                        onFailure = { err -> err.message ?: "Could not save backup file" },
+                    ),
+                )
+            }
+        }
+    }
+
+    fun restoreFromBackup(uri: Uri, passphrase: String) {
+        viewModelScope.launch {
+            _localState.update { it.copy(isSyncingBackup = true) }
+            val result = repository.restoreFromBackupFile(uri, passphrase)
+            _localState.update {
+                it.copy(
+                    isSyncingBackup = false,
+                    statusMessage = result.fold(
+                        onSuccess = { name -> "Restored encrypted backup from $name" },
+                        onFailure = { err -> err.message ?: "Could not decrypt backup file" },
+                    ),
+                )
+            }
+        }
+    }
+
+    fun syncBackupNow() {
+        viewModelScope.launch {
+            _localState.update { it.copy(isSyncingBackup = true) }
+            val result = repository.syncNow()
+            _localState.update {
+                it.copy(
+                    isSyncingBackup = false,
+                    statusMessage = result.fold(
+                        onSuccess = { "Encrypted backup synced" },
+                        onFailure = { err -> err.message ?: "Sync failed" },
+                    ),
+                )
+            }
+        }
+    }
+
+    fun disconnectBackupFile() {
+        viewModelScope.launch {
+            repository.disconnectBackupFile()
+            _localState.update { it.copy(statusMessage = "Backup file disconnected") }
+        }
+    }
+}

@@ -1,0 +1,62 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Monet-harmonious pastel cupcake fallback palette (used only below Android 12)
+val PastelPrimaryLight = Color(0xFF9C4057)
+val PastelOnPrimaryLight = Color(0xFFFFFFFF)
+val PastelPrimaryContainerLight = Color(0xFFFFD9DF)
+val PastelOnPrimaryContainerLight = Color(0xFF3F0016)
+
+val PastelSecondaryLight = Color(0xFF75565B)
+val PastelOnSecondaryLight = Color(0xFFFFFFFF)
+val PastelSecondaryContainerLight = Color(0xFFFFD9DF)
+val PastelOnSecondaryContainerLight = Color(0xFF2B1519)
+
+val PastelTertiaryLight = Color(0xFF7A5733)
+val PastelOnTertiaryLight = Color(0xFFFFFFFF)
+val PastelTertiaryContainerLight = Color(0xFFFFDCBC)
+val PastelOnTertiaryContainerLight = Color(0xFF2C1600)
+
+val PastelBackgroundLight = Color(0xFFFFF8F7)
+val PastelOnBackgroundLight = Color(0xFF22191B)
+val PastelSurfaceLight = Color(0xFFFFF8F7)
+val PastelOnSurfaceLight = Color(0xFF22191B)
+val PastelSurfaceVariantLight = Color(0xFFF3DDE0)
+val PastelOnSurfaceVariantLight = Color(0xFF524345)
+val PastelOutlineLight = Color(0xFF847375)
+val PastelOutlineVariantLight = Color(0xFFD6C2C4)
+val PastelSurfaceContainerLowestLight = Color(0xFFFFFFFF)
+val PastelSurfaceContainerLowLight = Color(0xFFFFF0F1)
+val PastelSurfaceContainerLight = Color(0xFFFBEAEB)
+val PastelSurfaceContainerHighLight = Color(0xFFF5E4E6)
+val PastelSurfaceContainerHighestLight = Color(0xFFEFDFE0)
+
+val PastelPrimaryDark = Color(0xFFFFB1C0)
+val PastelOnPrimaryDark = Color(0xFF60112A)
+val PastelPrimaryContainerDark = Color(0xFF7E293F)
+val PastelOnPrimaryContainerDark = Color(0xFFFFD9DF)
+
+val PastelSecondaryDark = Color(0xFFE4BDC2)
+val PastelOnSecondaryDark = Color(0xFF43292E)
+val PastelSecondaryContainerDark = Color(0xFF5B3F44)
+val PastelOnSecondaryContainerDark = Color(0xFFFFD9DF)
+
+val PastelTertiaryDark = Color(0xFFECBE91)
+val PastelOnTertiaryDark = Color(0xFF462A09)
+val PastelTertiaryContainerDark = Color(0xFF5F401E)
+val PastelOnTertiaryContainerDark = Color(0xFFFFDCBC)
+
+val PastelBackgroundDark = Color(0xFF191113)
+val PastelOnBackgroundDark = Color(0xFFEFDFE0)
+val PastelSurfaceDark = Color(0xFF191113)
+val PastelOnSurfaceDark = Color(0xFFEFDFE0)
+val PastelSurfaceVariantDark = Color(0xFF524345)
+val PastelOnSurfaceVariantDark = Color(0xFFD6C2C4)
+val PastelOutlineDark = Color(0xFF9F8C8F)
+val PastelOutlineVariantDark = Color(0xFF524345)
+val PastelSurfaceContainerLowestDark = Color(0xFF140C0D)
+val PastelSurfaceContainerLowDark = Color(0xFF22191B)
+val PastelSurfaceContainerDark = Color(0xFF261D1F)
+val PastelSurfaceContainerHighDark = Color(0xFF312829)
+val PastelSurfaceContainerHighestDark = Color(0xFF3D3234)
