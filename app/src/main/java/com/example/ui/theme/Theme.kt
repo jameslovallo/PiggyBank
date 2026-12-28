@@ -13,62 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
-private val DarkColorScheme = darkColorScheme(
-    primary = PastelPrimaryDark,
-    onPrimary = PastelOnPrimaryDark,
-    primaryContainer = PastelPrimaryContainerDark,
-    onPrimaryContainer = PastelOnPrimaryContainerDark,
-    secondary = PastelSecondaryDark,
-    onSecondary = PastelOnSecondaryDark,
-    secondaryContainer = PastelSecondaryContainerDark,
-    onSecondaryContainer = PastelOnSecondaryContainerDark,
-    tertiary = PastelTertiaryDark,
-    onTertiary = PastelOnTertiaryDark,
-    tertiaryContainer = PastelTertiaryContainerDark,
-    onTertiaryContainer = PastelOnTertiaryContainerDark,
-    background = PastelBackgroundDark,
-    onBackground = PastelOnBackgroundDark,
-    surface = PastelSurfaceDark,
-    onSurface = PastelOnSurfaceDark,
-    surfaceVariant = PastelSurfaceVariantDark,
-    onSurfaceVariant = PastelOnSurfaceVariantDark,
-    outline = PastelOutlineDark,
-    outlineVariant = PastelOutlineVariantDark,
-    surfaceContainerLowest = PastelSurfaceContainerLowestDark,
-    surfaceContainerLow = PastelSurfaceContainerLowDark,
-    surfaceContainer = PastelSurfaceContainerDark,
-    surfaceContainerHigh = PastelSurfaceContainerHighDark,
-    surfaceContainerHighest = PastelSurfaceContainerHighestDark,
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = PastelPrimaryLight,
-    onPrimary = PastelOnPrimaryLight,
-    primaryContainer = PastelPrimaryContainerLight,
-    onPrimaryContainer = PastelOnPrimaryContainerLight,
-    secondary = PastelSecondaryLight,
-    onSecondary = PastelOnSecondaryLight,
-    secondaryContainer = PastelSecondaryContainerLight,
-    onSecondaryContainer = PastelOnSecondaryContainerLight,
-    tertiary = PastelTertiaryLight,
-    onTertiary = PastelOnTertiaryLight,
-    tertiaryContainer = PastelTertiaryContainerLight,
-    onTertiaryContainer = PastelOnTertiaryContainerLight,
-    background = PastelBackgroundLight,
-    onBackground = PastelOnBackgroundLight,
-    surface = PastelSurfaceLight,
-    onSurface = PastelOnSurfaceLight,
-    surfaceVariant = PastelSurfaceVariantLight,
-    onSurfaceVariant = PastelOnSurfaceVariantLight,
-    outline = PastelOutlineLight,
-    outlineVariant = PastelOutlineVariantLight,
-    surfaceContainerLowest = PastelSurfaceContainerLowestLight,
-    surfaceContainerLow = PastelSurfaceContainerLowLight,
-    surfaceContainer = PastelSurfaceContainerLight,
-    surfaceContainerHigh = PastelSurfaceContainerHighLight,
-    surfaceContainerHighest = PastelSurfaceContainerHighestLight,
-)
-
 // Strict Material Design 3 standard shapes — no random expressive shapes
 val PastelitoShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
@@ -81,16 +25,17 @@ val PastelitoShapes = Shapes(
 @Composable
 fun PastelitoTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+    // Always use the system Monet (Material You) palette. Material 3's built-in
+    // baseline scheme is only a fallback for devices below Android 12.
+    val colorScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val context = LocalContext.current
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else if (darkTheme) {
+        darkColorScheme()
+    } else {
+        lightColorScheme()
     }
 
     MaterialTheme(
