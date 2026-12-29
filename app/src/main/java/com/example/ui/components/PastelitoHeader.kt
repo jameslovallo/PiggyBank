@@ -132,6 +132,7 @@ fun PastelitoHeader(
                     Text(
                         text = currency.symbol,
                         style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 24.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
