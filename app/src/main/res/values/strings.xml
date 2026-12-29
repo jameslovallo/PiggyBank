@@ -22,6 +22,8 @@
     <string name="send_empty_subtitle">Tap the + button to add funds to your piggy bank.</string>
     <string name="history_empty_title">No activity yet</string>
     <string name="history_empty_subtitle">Every spend and deposit will appear here.</string>
+    <string name="history_today">Today</string>
+    <string name="history_yesterday">Yesterday</string>
 
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
